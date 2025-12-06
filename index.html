@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <!-- Viewport for mobile/tablet landscape optimization -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>兒時記趣 - 想像力大冒險 (第一版本)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Noto Serif TC', serif;
+            overflow: hidden;
+            touch-action: none; /* Prevent scroll on mobile */
+            background-color: #f0f4f8;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .ink-text {
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .start-screen-bg {
+            background-image: radial-gradient(circle at center, #ffffff 0%, #e0e7ef 100%);
+        }
+
+        /* Shake animation */
+        .shake {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        /* Leaderboard Table */
+        .leaderboard-table th, .leaderboard-table td {
+            padding: 8px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        
+        /* Landscape reminder for mobile users (Optional visual cue) */
+        @media screen and (orientation: portrait) and (max-width: 768px) {
+            #startScreen::after {
+                content: "建議橫放手機遊玩以獲得最佳體驗";
+                position: absolute;
+                bottom: 10px;
+                width: 100%;
+                text-align: center;
+                color: #666;
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+<body class="bg-stone-100 text-stone-800 h-screen w-screen relative select-none">
+
+    <!-- Start Screen -->
+    <div id="startScreen" class="absolute inset-0 flex flex-col items-center justify-center z-50 start-screen-bg transition-opacity duration-500">
+        <div class="relative z-10 text-center mb-8 px-4">
+            <h1 class="text-5xl md:text-8xl font-bold mb-4 ink-text tracking-widest text-stone-900">兒時記趣</h1>
+            <p class="text-xl md:text-3xl mb-8 text-stone-700 italic">"留蚊於素帳中，徐噴以煙，使之沖煙飛鳴，做青雲白鶴觀"</p>
+        </div>
+        
+        <div class="absolute inset-0 pointer-events-none opacity-30">
+            <!-- Decorative placeholders -->
+            <div class="absolute left-10 bottom-10 text-[100px] md:text-[150px] transform -scale-x-100 opacity-50">🦢</div>
+            <div class="absolute right-10 bottom-10 text-[100px] md:text-[150px] opacity-50">🐸</div>
+        </div>
+
+        <div class="bg-white p-6 rounded-lg shadow-xl max-w-md w-full border-2 border-stone-300 max-h-[80vh] overflow-y-auto relative z-10 mx-4">
+            <h2 class="text-2xl font-bold mb-4 border-b pb-2">遊戲玩法 (限時100秒)</h2>
+            <ul class="space-y-3 text-lg">
+                <li class="flex items-center">
+                    <span class="text-2xl mr-3 w-8">🦟</span>
+                    <span><strong>長按</strong>噴煙化鶴 <span class="text-green-600 font-bold">(+20)</span>。<br>逃跑扣分 <span class="text-red-500 font-bold">(-50)</span>。</span>
+                </li>
+                <li class="flex items-center">
+                    <span class="text-2xl mr-3 w-8">👩</span>
+                    <span><strong>媽媽</strong>隨機出現，別噴到她！<br>生氣會<strong>發火</strong> <span class="text-red-500 font-bold">(-200)</span></span>
+                </li>
+                <li class="flex items-center">
+                    <span class="text-2xl mr-3 w-8">🚨</span>
+                    <span><strong>紅光警示</strong>出現時，準備戰鬥！<br>蝦蟆即將現身！</span>
+                </li>
+                <li class="flex items-center">
+                    <span class="text-2xl mr-3 w-8">🥢</span>
+                    <span>特大蝦蟆出現前，撿起<strong>藤條</strong>！<br>攻擊力<strong>加倍</strong>，驅趕更輕鬆。</span>
+                </li>
+            </ul>
+            <button id="startBtn" class="w-full mt-6 bg-stone-800 text-white text-2xl py-3 rounded hover:bg-stone-700 transition transform active:scale-95 font-bold">
+                開始計時
+            </button>
+        </div>
+    </div>
+
+    <!-- Game HUD -->
+    <div id="hud" class="absolute top-0 left-0 w-full p-4 flex justify-between items-start pointer-events-none hidden z-20">
+        <div>
+            <div class="text-2xl font-bold text-stone-800">分數: <span id="scoreDisplay">0</span></div>
+            <div class="text-xl font-bold text-red-700 mt-1">時間: <span id="timeDisplay">100</span>s</div>
+            <div class="text-sm text-stone-600 mt-1 hidden md:block" id="quoteDisplay">心之所向，則或千或百...</div>
+        </div>
+        <div class="flex gap-2 items-center">
+            <div id="weaponDisplay" class="hidden text-2xl md:text-3xl mr-4 bg-yellow-100 p-1 rounded border border-yellow-400">🥢 藤條在手</div>
+            <div class="text-3xl" id="livesDisplay">🦗 🦗</div>
+        </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="gameOverScreen" class="hidden absolute inset-0 flex flex-col items-center justify-center z-50 bg-black/80 text-white backdrop-blur-md">
+        <div class="bg-stone-800 p-8 rounded-lg shadow-2xl max-w-lg w-full text-center border border-stone-600 mx-4">
+            <h2 class="text-4xl font-bold mb-2 text-red-400">神遊結束</h2>
+            <p id="endReason" class="text-lg mb-6 text-stone-300 italic">"時間到了..."</p>
+            
+            <p class="text-3xl mb-6 font-mono">最終分數: <span id="finalScore" class="text-yellow-400">0</span></p>
+            
+            <!-- Input Section -->
+            <div id="inputSection" class="mb-6">
+                <input type="text" id="playerName" placeholder="輸入您的大名" maxlength="8" class="px-4 py-2 text-black rounded text-center text-xl w-64 mb-4 block mx-auto">
+                <button id="submitScoreBtn" class="px-6 py-2 bg-yellow-600 hover:bg-yellow-500 text-white rounded font-bold transition">
+                    登記分數
+                </button>
+            </div>
+
+            <!-- Leaderboard Section -->
+            <div id="leaderboardSection" class="hidden text-left bg-stone-700 p-4 rounded mb-6">
+                <h3 class="text-xl font-bold mb-2 border-b border-stone-500 pb-1 text-center">英雄榜</h3>
+                <table class="w-full leaderboard-table text-sm">
+                    <thead>
+                        <tr><th class="w-12">#</th><th>姓名</th><th class="text-right">分數</th></tr>
+                    </thead>
+                    <tbody id="leaderboardBody">
+                        <!-- Filled via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <button id="restartBtn" class="px-8 py-3 bg-white text-black text-xl rounded hover:bg-stone-200 transition font-bold mt-4">
+                再來一局
+            </button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        // --- Audio Context ---
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+
+        function initAudio() {
+            if (!audioCtx) { audioCtx = new AudioContext(); }
+            if (audioCtx.state === 'suspended') { audioCtx.resume(); }
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            if (type === 'magic') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+            } else if (type === 'error') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(100, audioCtx.currentTime + 0.2);
+                gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.2);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+            } else if (type === 'rip') {
+                const bufferSize = audioCtx.sampleRate * 0.1;
+                const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+                gain.gain.value = 0.1;
+                noise.connect(gain); noise.start();
+            } else if (type === 'angry') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(200, audioCtx.currentTime + 0.3);
+                gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.3);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+            } else if (type === 'lick') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.2);
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.2);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+            } else if (type === 'whip') {
+                const bufferSize = audioCtx.sampleRate * 0.1;
+                const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i/bufferSize);
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+                gain.gain.setValueAtTime(0.5, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                noise.connect(gain);
+                gain.connect(audioCtx.destination);
+                noise.start();
+            } else if (type === 'warning') {
+                // Sharp beep for warning
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(660, audioCtx.currentTime);
+                osc.frequency.linearRampToValueAtTime(440, audioCtx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.1);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.15);
+            }
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+        }
+
+        // --- Game Config & State ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        const state = {
+            screen: 'start',
+            score: 0,
+            lives: 2,
+            frameCount: 0,
+            width: 0,
+            height: 0,
+            mouseX: -100,
+            mouseY: -100,
+            isMouseDown: false,
+            difficultyMultiplier: 1,
+            holes: [],
+            timeLeft: 100,
+            lastTime: 0,
+            toadLevel: 0, 
+            toadSpawnCooldown: 0,
+            warningTimer: 0, // For red flash phase
+            boyEmotion: 'normal',
+            boyEmotionTimer: 0,
+            stick: null,
+            hasStick: false,
+            stickSpawned: false
+        };
+
+        const config = {
+            smokeRadius: 40,
+            smokeLife: 40,
+            spawnRateMosquito: 25, 
+            spawnRateHole: 800, 
+            spawnRateMom: 400,
+            toadRespawnDelay: 200, 
+            warningDuration: 90, // 1.5 seconds warning
+            boyX: 0,
+            boyY: 0,
+            mantisAreaX: 0,
+            bedBounds: { x: 0, y: 0, w: 0, h: 0 }
+        };
+
+        // --- Assets / Entities ---
+        let particles = [];
+        let mosquitoes = [];
+        let cranes = [];
+        let toad = null;
+        let mom = null;
+        let mantises = [];
+        let floatingTexts = [];
+        let whipEffects = []; 
+        let quotes = [
+            "心之所向，則或千或百",
+            "昂首觀之，項為之強",
+            "徐噴以煙，使之沖煙而飛鳴",
+            "作青雲白鶴觀",
+            "果如鶴唳雲端",
+            "神遊其中，怡然自得",
+            "留蚊於素帳中",
+            "驅之別院！"
+        ];
+        let currentQuoteIndex = 0;
+
+        // --- Resize Handler ---
+        function resize() {
+            state.width = window.innerWidth;
+            state.height = window.innerHeight;
+            canvas.width = state.width;
+            canvas.height = state.height;
+            
+            const bedWidth = Math.min(state.width * 0.9, 800);
+            const bedHeight = state.height * 0.6;
+            config.bedBounds = {
+                x: (state.width - bedWidth) / 2,
+                y: 20,
+                w: bedWidth,
+                h: bedHeight
+            };
+
+            config.boyX = state.width * 0.15;
+            if (config.boyX < 80) config.boyX = 80;
+            config.boyY = state.height - 80;
+            
+            config.mantisAreaX = state.width * 0.75; 
+
+            if (state.holes.length === 0 && state.screen !== 'start') {
+                createDefaultHoles();
+            } else if (state.holes.length > 0) {
+                 state.holes = [];
+                 createDefaultHoles();
+            }
+
+            if (mantises.length > 0) initMantises();
+        }
+        window.addEventListener('resize', resize);
+
+        function createDefaultHoles() {
+            const b = config.bedBounds;
+            const holeSize = 80;
+            state.holes.push({ edge: 'top', x: b.x + b.w/2 - holeSize/2, y: b.y - 10, w: holeSize, h: 20 });
+            state.holes.push({ edge: 'left', x: b.x - 10, y: b.y + b.h/2 - holeSize/2, w: 20, h: holeSize });
+            state.holes.push({ edge: 'right', x: b.x + b.w - 10, y: b.y + b.h/2 - holeSize/2, w: 20, h: holeSize });
+        }
+
+        function spawnRandomHole() {
+            const b = config.bedBounds;
+            const edge = Math.random() < 0.33 ? 'top' : (Math.random() < 0.5 ? 'left' : 'right');
+            let h = { edge: edge, x: 0, y: 0, w: 0, h: 0 };
+            const size = 60 + Math.random() * 40; 
+            
+            if (edge === 'top') { h.w = size; h.h = 20; h.x = b.x + 20 + Math.random() * (b.w - 40 - size); h.y = b.y - 10; }
+            else if (edge === 'left') { h.w = 20; h.h = size; h.x = b.x - 10; h.y = b.y + 20 + Math.random() * (b.h - 40 - size); }
+            else { h.w = 20; h.h = size; h.x = b.x + b.w - 10; h.y = b.y + 20 + Math.random() * (b.h - 40 - size); }
+            
+            state.holes.push(h);
+            showFloatingText("嘶...", h.x, h.y + 20, "#555");
+            playSound('rip');
+        }
+
+        // --- Classes ---
+
+        class Stick {
+            constructor() {
+                this.x = state.width / 2;
+                this.y = state.height - 100;
+                this.w = 120;
+                this.h = 15;
+                this.life = 120; 
+                this.scale = 1;
+                showFloatingText("快撿藤條！", this.x, this.y - 50, "orange");
+            }
+            update() {
+                this.life--;
+                this.scale = 1 + Math.sin(Date.now() / 100) * 0.1;
+                return this.life > 0;
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.scale(this.scale, this.scale);
+                ctx.rotate(-Math.PI / 4);
+                ctx.fillStyle = "rgba(0,0,0,0.2)";
+                ctx.fillRect(-this.w/2 + 5, -this.h/2 + 5, this.w, this.h);
+                ctx.fillStyle = "#8B4513";
+                ctx.fillRect(-this.w/2, -this.h/2, this.w, this.h);
+                ctx.fillStyle = "#A0522D";
+                for(let i=0; i<this.w; i+=20) {
+                    ctx.fillRect(-this.w/2 + i, -this.h/2, 5, this.h);
+                }
+                ctx.restore();
+            }
+            checkHit(mx, my) {
+                return Math.hypot(mx - this.x, my - this.y) < 80;
+            }
+        }
+
+        class WhipEffect {
+            constructor(x, y) {
+                this.x = x; this.y = y; this.life = 10;
+                this.angle = Math.random() * Math.PI * 2;
+            }
+            update() { this.life--; return this.life > 0; }
+            draw() {
+                ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.angle);
+                ctx.strokeStyle = "#FFFFE0"; ctx.lineWidth = 4;
+                ctx.beginPath(); ctx.moveTo(-50, 0); ctx.lineTo(50, 0); ctx.stroke();
+                ctx.strokeStyle = "#8B4513"; ctx.globalAlpha = 0.5; ctx.lineWidth = 8;
+                ctx.beginPath(); ctx.moveTo(-40, 5); ctx.lineTo(40, -5); ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        class Mom {
+            constructor() {
+                const b = config.bedBounds;
+                const padding = 60;
+                this.x = b.x + padding + Math.random() * (b.w - padding * 2);
+                this.y = b.y + padding + Math.random() * (b.h - padding * 2);
+                this.width = 60; this.life = 300; this.state = 'normal'; this.opacity = 0; this.targetOpacity = 1;
+                showFloatingText("媽媽來了...", this.x, this.y - 60, "#8B4513");
+            }
+            update() {
+                if (this.opacity < this.targetOpacity) this.opacity += 0.05;
+                if (this.life < 30) this.targetOpacity = 0;
+                this.life--;
+                if (this.state === 'normal' && state.isMouseDown) {
+                     for(let p of particles) {
+                         if (Math.hypot(this.x - p.x, this.y - 50 - p.y) < p.size + 30) {
+                             this.hit(); break;
+                         }
+                     }
+                }
+                return this.life > 0;
+            }
+            hit() {
+                this.state = 'angry'; addScore(-200); showFloatingText("媽媽發火了!!", this.x, this.y - 80, "red"); playSound('angry'); this.life = 60; 
+            }
+            draw() {
+                ctx.save(); ctx.globalAlpha = this.opacity; ctx.translate(this.x, this.y);
+                const scale = 0.7; ctx.scale(scale, scale);
+                ctx.fillStyle = this.state === 'angry' ? "#A52A2A" : "#8B4513"; 
+                ctx.beginPath(); ctx.moveTo(0, -50); ctx.bezierCurveTo(40, -40, 60, 80, 60, 100); ctx.lineTo(-60, 100); ctx.bezierCurveTo(-60, 80, -40, -40, 0, -50); ctx.fill();
+                ctx.fillStyle = this.state === 'angry' ? "#FFCCCC" : "#FAD7BD";
+                ctx.beginPath(); ctx.arc(0, -70, 35, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = "#333";
+                ctx.beginPath(); ctx.arc(0, -75, 36, Math.PI, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(0, -100, 15, 0, Math.PI*2); ctx.fill();
+                if (this.state === 'angry') {
+                    ctx.strokeStyle = "black"; ctx.lineWidth = 3;
+                    ctx.beginPath(); ctx.moveTo(-15, -75); ctx.lineTo(-5, -65); ctx.moveTo(15, -75); ctx.lineTo(5, -65); ctx.stroke();
+                    ctx.fillStyle = "rgba(255, 0, 0, 0.4)"; ctx.beginPath(); ctx.arc(0, -70, 35, 0, Math.PI*2); ctx.fill();
+                    ctx.beginPath(); ctx.arc(0, -50, 10, Math.PI, 0); ctx.stroke();
+                    ctx.font = "40px Arial"; ctx.textAlign="center"; ctx.fillText("🔥", 0, -120); ctx.fillText("💢", 40, -90);
+                } else {
+                    ctx.fillStyle = "black"; ctx.beginPath(); ctx.arc(-10, -70, 3, 0, Math.PI*2); ctx.arc(10, -70, 3, 0, Math.PI*2); ctx.fill();
+                    ctx.strokeStyle = "#B97A57"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, -60, 8, 0, Math.PI); ctx.stroke();
+                }
+                ctx.restore();
+            }
+        }
+
+        class Particle {
+            constructor(x, y) {
+                this.x = x; this.y = y;
+                this.vx = (Math.random() - 0.5) * 3;
+                this.vy = (Math.random() - 0.5) * 3 - 2; 
+                this.life = config.smokeLife;
+                this.size = Math.random() * 15 + 10;
+                this.color = `rgba(119, 136, 153, ${Math.random() * 0.4 + 0.4})`;
+            }
+            update() { this.x += this.vx; this.y += this.vy; this.life--; this.size += 0.8; }
+            draw() { ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill(); }
+        }
+
+        class Mosquito {
+            constructor() { this.reset(); }
+            reset() {
+                const b = config.bedBounds;
+                this.x = b.x + 20 + Math.random() * (b.w - 40);
+                this.y = b.y + 20 + Math.random() * (b.h - 40);
+                this.vx = (Math.random() - 0.5) * 4 * state.difficultyMultiplier;
+                this.vy = (Math.random() - 0.5) * 4 * state.difficultyMultiplier;
+                this.buzzOffset = Math.random() * 100;
+                this.transformed = false;
+            }
+            update() {
+                if (this.transformed) return;
+                this.x += this.vx + Math.sin((Date.now() / 80) + this.buzzOffset) * 2;
+                this.y += this.vy + Math.cos((Date.now() / 80) + this.buzzOffset) * 2;
+                const b = config.bedBounds;
+                let escaped = false;
+                if (this.y < b.y + 10) {
+                    if (state.holes.some(h => h.edge === 'top' && this.x > h.x && this.x < h.x + h.w)) escaped = true;
+                    else this.vy = Math.abs(this.vy);
+                }
+                if (this.y > b.y + b.h - 10) this.vy = -Math.abs(this.vy);
+                if (this.x < b.x + 10) {
+                    if (state.holes.some(h => h.edge === 'left' && this.y > h.y && this.y < h.y + h.h)) escaped = true;
+                    else this.vx = Math.abs(this.vx);
+                }
+                if (this.x > b.x + b.w - 10) {
+                    if (state.holes.some(h => h.edge === 'right' && this.y > h.y && this.y < h.y + h.h)) escaped = true;
+                    else this.vx = -Math.abs(this.vx);
+                }
+                if (escaped) {
+                    this.transformed = true;
+                    addScore(-50);
+                    showFloatingText("-50 跑掉了!", this.x, this.y, "red");
+                    playSound('error');
+                    return;
+                }
+                if (state.isMouseDown) {
+                     for(let p of particles) {
+                         if (Math.hypot(this.x - p.x, this.y - p.y) < p.size + 10) {
+                             this.transform(); break;
+                         }
+                     }
+                }
+            }
+            transform() {
+                this.transformed = true;
+                cranes.push(new Crane(this.x, this.y));
+                addScore(20);
+                showFloatingText("+20 鶴!", this.x, this.y, "#059669");
+                updateQuote();
+                playSound('magic');
+            }
+            draw() {
+                if (this.transformed) return;
+                ctx.font = "20px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+                ctx.fillStyle = "#000"; 
+                ctx.fillText("🦟", this.x, this.y);
+            }
+        }
+
+        class Crane {
+            constructor(x, y) { this.x = x; this.y = y; this.vx = (Math.random() - 0.5); this.vy = -3 - Math.random(); this.alpha = 1; }
+            update() { this.x += this.vx; this.y += this.vy; this.alpha -= 0.01; }
+            draw() {
+                ctx.save(); ctx.globalAlpha = this.alpha; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+                ctx.shadowColor = "white"; ctx.shadowBlur = 15;
+                ctx.font = "bold 60px Arial"; ctx.strokeStyle = "black"; ctx.lineWidth = 2; ctx.strokeText("🦢", this.x, this.y); 
+                ctx.fillStyle = "white"; ctx.fillText("🦢", this.x, this.y);
+                ctx.shadowBlur = 0; 
+                ctx.font = "30px Arial"; ctx.lineWidth = 1; ctx.strokeText("☁️", this.x+25, this.y+20); ctx.fillText("☁️", this.x+25, this.y+20);
+                ctx.restore();
+            }
+        }
+
+        class Mantis {
+            constructor(x, y, facing) { this.x = x; this.y = y; this.facing = facing; this.visible = true; }
+            draw() {
+                if (!this.visible) return;
+                ctx.save(); ctx.font = "50px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+                const lunging = Math.sin(Date.now() / 150) * 15;
+                let drawX = this.x + (this.facing === 'right' ? lunging : 0);
+                if (this.facing !== 'right') { ctx.translate(this.x, this.y); ctx.scale(-1, 1); ctx.translate(-this.x, -this.y); drawX += lunging; }
+                ctx.fillText("🦗", drawX, this.y); ctx.restore();
+            }
+        }
+
+        class Toad {
+            constructor(level) {
+                this.level = level; 
+                const scales = [0.6, 1.0, 1.5, 2.5];
+                const healths = [8, 15, 30, 50];
+                const names = ["小蝦蟆", "中蝦蟆", "大蝦蟆", "特大蛤蟆"];
+                
+                let typeIndex = level - 1;
+                if (level > 4) {
+                    typeIndex = Math.random() > 0.5 ? 1 : 2;
+                    this.maxHealth = healths[typeIndex] + Math.floor((level-4)*5); 
+                    this.scale = scales[typeIndex];
+                    this.name = names[typeIndex] + " (變種)";
+                } else {
+                    this.scale = scales[typeIndex];
+                    this.maxHealth = healths[typeIndex];
+                    this.name = names[typeIndex];
+                }
+                
+                this.health = this.maxHealth;
+                this.width = 180 * this.scale;
+                this.height = 180 * this.scale;
+                this.x = state.width + 100; 
+                this.y = state.height - 100 - (100 * this.scale); 
+                
+                this.target = 'mantis'; 
+                
+                let speedBase = 1.5 + (typeIndex * 0.2); 
+                this.speed = speedBase * state.difficultyMultiplier;
+                
+                this.shake = 0;
+                this.eatTimer = 60;
+                this.tongueState = 0; 
+                this.tongueLength = 0;
+                this.caughtPrey = false; 
+
+                // Don't show text yet, wait for warning phase to end
+                // showFloatingText(`警告: ${this.name}!!`, state.width/2, state.height/2, "red");
+            }
+            
+            update() {
+                if (this.shake > 0) this.shake--;
+                
+                if (this.target === 'mantis') {
+                    if (this.x > config.mantisAreaX + 100) {
+                        this.x -= this.speed;
+                    } else {
+                        if (state.lives > 0 && this.tongueState === 0) {
+                            this.eatTimer--;
+                            if (this.eatTimer <= 0) {
+                                this.startEating();
+                            }
+                        } else if (state.lives <= 0) {
+                            this.target = 'boy'; 
+                            showFloatingText("牠轉過來了！快打牠！", this.x, this.y-120*this.scale, "red");
+                        }
+                    }
+                } else if (this.target === 'boy') {
+                    if (this.x < config.boyX + 300) {
+                        state.boyEmotion = 'shocked';
+                    }
+                    if (this.x > config.boyX + 50) this.x -= this.speed * 1.2;
+                    else gameOver(`${this.name}把你嚇倒了...`);
+                } else if (this.target === 'leaving') {
+                    this.x += this.speed * 5; 
+                    if (this.x > state.width + 300) return 'gone';
+                }
+
+                if (this.tongueState > 0) this.updateTongue();
+
+                return 'active';
+            }
+
+            startEating() {
+                const hasPrey = mantises.some(m => m.visible);
+                if (!hasPrey) {
+                    this.tongueState = 0;
+                    this.eatTimer = 30;
+                } else {
+                    this.tongueState = 1;
+                    this.tongueLength = 0;
+                    this.caughtPrey = false;
+                    playSound('lick');
+                }
+            }
+
+            updateTongue() {
+                const maxLen = this.x - config.mantisAreaX;
+                if (this.tongueState === 1) { 
+                    this.tongueLength += 30; 
+                    if (this.tongueLength >= maxLen) {
+                        this.tongueLength = maxLen;
+                        this.tongueState = 2; // Retract
+                        if (state.lives > 0) {
+                            state.lives = 0; 
+                            updateLives(); 
+                            mantises.forEach(m => m.visible = false); 
+                            this.caughtPrey = true;
+                            
+                            state.boyEmotion = 'shocked';
+                            state.boyEmotionTimer = 60; 
+                            showFloatingText("螳螂被捲走了!", this.x - 50, this.y-50, "red");
+                            this.shake = 5; 
+                            ctx.fillStyle = "rgba(255,0,0,0.3)"; ctx.fillRect(0,0,state.width, state.height);
+                        }
+                    }
+                } else if (this.tongueState === 2) { 
+                    this.tongueLength -= 40;
+                    if (this.tongueLength <= 0) {
+                        this.tongueLength = 0;
+                        this.tongueState = 0;
+                        this.caughtPrey = false; 
+                        this.eatTimer = 100; 
+                    }
+                }
+            }
+
+            hit() {
+                if (this.target === 'leaving') return;
+                if (this.target === 'mantis') {
+                    addScore(-100);
+                    showFloatingText("-100 無辜的!", this.x, this.y-50*this.scale, "red");
+                    playSound('error');
+                    return;
+                }
+                
+                let damage = 1;
+                if (state.hasStick) {
+                    damage = 2;
+                    whipEffects.push(new WhipEffect(this.x, this.y));
+                    playSound('whip');
+                } else {
+                    playSound('magic');
+                }
+
+                this.health -= damage;
+                this.shake = 15; 
+                
+                let knockback = 40;
+                if (this.scale >= 1.5) knockback = 5; 
+                this.x += knockback; 
+                
+                const scoreGain = 20 * damage;
+                addScore(scoreGain);
+                showFloatingText(`+${scoreGain} 鞭!`, this.x + Math.random()*100-50, this.y-50*this.scale, state.hasStick ? "orange" : "#fff");
+                
+                if (this.health <= 0) {
+                    this.target = 'leaving';
+                    state.boyEmotion = 'normal';
+                    state.boyEmotionTimer = 0;
+
+                    let bonus = 500;
+                    if (this.level <= 4) bonus = [0, 1000, 2000, 3000, 5000][this.level];
+                    else bonus = 2500; // Flat bonus for endless
+
+                    addScore(bonus);
+                    showFloatingText(`+${bonus} 驅之別院!`, this.x, this.y-100*this.scale, "gold");
+                    document.getElementById('quoteDisplay').innerText = "鞭數十，驅之別院。";
+                }
+            }
+
+            draw() {
+                ctx.save();
+                let drawX = this.x + (Math.random()-0.5)*this.shake;
+                let drawY = this.y + (Math.random()-0.5)*this.shake;
+                
+                if (this.tongueState > 0) {
+                    ctx.strokeStyle = "#FF69B4";
+                    ctx.lineWidth = 10 * this.scale;
+                    ctx.lineCap = "round";
+                    ctx.beginPath();
+                    ctx.moveTo(drawX - 20 * this.scale, drawY);
+                    ctx.lineTo(drawX - this.tongueLength, drawY + 20);
+                    ctx.stroke();
+                    ctx.fillStyle = "#FF69B4";
+                    ctx.beginPath();
+                    ctx.arc(drawX - this.tongueLength, drawY + 20, 8 * this.scale, 0, Math.PI*2);
+                    ctx.fill();
+
+                    if (this.caughtPrey) {
+                        ctx.font = "20px Arial";
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "middle";
+                        ctx.save();
+                        ctx.translate(drawX - this.tongueLength, drawY + 20);
+                        ctx.rotate(Math.PI / 2); 
+                        ctx.fillText("🦗", 0, -10);
+                        ctx.fillText("🦗", 0, 10);
+                        ctx.restore();
+                    }
+                }
+
+                ctx.font = `${160 * this.scale}px Arial`; 
+                ctx.textAlign = "center"; 
+                ctx.textBaseline = "middle";
+                ctx.fillText("🐸", drawX, drawY);
+
+                if (this.target === 'mantis') { 
+                    ctx.font = `${40 * this.scale}px Arial`; 
+                    ctx.fillText("🛡️", drawX, drawY-100*this.scale); 
+                }
+                if (this.target === 'boy') {
+                    const barW = 100 * this.scale;
+                    const barY = drawY - 80 * this.scale;
+                    ctx.fillStyle = "red"; ctx.fillRect(drawX-barW/2, barY, barW, 10);
+                    ctx.fillStyle = "lime"; ctx.fillRect(drawX-barW/2, barY, barW*(this.health/this.maxHealth), 10);
+                    ctx.fillStyle = "red"; ctx.font = `bold ${24*this.scale}px Arial`; 
+                    ctx.fillText("現行犯！打！", drawX, barY - 20);
+                }
+                ctx.restore();
+            }
+        }
+
+        // --- Core Helpers ---
+        function showFloatingText(text, x, y, color="#333") {
+            floatingTexts.push({ text, x, y, color, life: 60, vy: -1 });
+        }
+        function initMantises() {
+            mantises = [
+                new Mantis(config.mantisAreaX - 40, state.height - 30, 'right'),
+                new Mantis(config.mantisAreaX + 40, state.height - 30, 'left')
+            ];
+        }
+        function updateLives() {
+            let s = ""; for(let i=0; i<state.lives; i++) s += "🦗 ";
+            document.getElementById('livesDisplay').innerText = s;
+        }
+        function addScore(points) {
+            state.score += points;
+            document.getElementById('scoreDisplay').innerText = state.score;
+        }
+        function updateQuote() {
+            if (Math.random() > 0.7) {
+                currentQuoteIndex = (currentQuoteIndex + 1) % quotes.length;
+                document.getElementById('quoteDisplay').innerText = quotes[currentQuoteIndex];
+            }
+        }
+        function updateTimer() {
+            const now = Date.now();
+            if (now - state.lastTime >= 1000) {
+                state.timeLeft--;
+                state.lastTime = now;
+                document.getElementById('timeDisplay').innerText = state.timeLeft;
+                if (state.timeLeft <= 0) gameOver("時間到，神遊結束！");
+            }
+        }
+
+        function drawBed(ctx) {
+            const b = config.bedBounds; const holes = state.holes;
+            ctx.save();
+            ctx.fillStyle = "#5D4037"; 
+            ctx.fillRect(b.x, b.y, 10, b.h); ctx.fillRect(b.x+b.w-10, b.y, 10, b.h); ctx.fillRect(b.x, b.y, b.w, 10);
+            
+            // Net
+            ctx.fillStyle = "rgba(245, 245, 220, 0.5)"; 
+            ctx.fillRect(b.x+5, b.y+10, b.w-10, b.h-10);
+            ctx.strokeStyle = "rgba(200, 200, 180, 0.8)"; ctx.lineWidth = 1; ctx.strokeRect(b.x+5, b.y+10, b.w-10, b.h-10);
+            
+            ctx.fillStyle = "#FFF"; 
+            const pW = 100; const pH = 40;
+            ctx.fillRect(b.x + b.w/2 - pW/2, b.y + b.h - 40, pW, pH);
+            ctx.strokeStyle = "#DDD"; ctx.strokeRect(b.x + b.w/2 - pW/2, b.y + b.h - 40, pW, pH);
+
+            ctx.fillStyle = "rgba(245, 245, 220, 0.3)";
+            ctx.beginPath(); ctx.moveTo(b.x+5, b.y+10);
+            ctx.quadraticCurveTo(b.x+b.w/2, b.y+b.h/2+50, b.x+b.w-5, b.y+10); ctx.fill();
+            
+            holes.forEach(hole => {
+                ctx.fillStyle = "rgba(80, 60, 50, 0.8)"; ctx.fillRect(hole.x, hole.y, hole.w, hole.h);
+                ctx.strokeStyle = "rgba(200,200,200,0.9)"; ctx.lineWidth = 2; ctx.beginPath();
+                if (hole.edge === 'top') { ctx.moveTo(hole.x, hole.y+hole.h); for(let i=0; i<=hole.w; i+=5) ctx.lineTo(hole.x+i, hole.y+hole.h+(i%10===0?5:-5)); }
+                else { ctx.moveTo(hole.edge==='left'?hole.x+hole.w:hole.x, hole.y); for(let i=0; i<=hole.h; i+=5) ctx.lineTo((hole.edge==='left'?hole.x+hole.w:hole.x)+(i%10===0?5:-5), hole.y+i); }
+                ctx.stroke();
+            });
+            ctx.fillStyle = "#8D6E63"; ctx.fillRect(b.x-10, b.y+b.h-30, b.w+20, 30);
+            ctx.fillStyle = "#EFEBE9"; ctx.fillRect(b.x, b.y+b.h-25, b.w, 20);
+            ctx.restore();
+        }
+
+        function drawBoy(ctx, x, y) {
+            ctx.save(); ctx.translate(x, y + Math.sin(Date.now()/500)*2);
+            ctx.fillStyle = "#4A6FA5"; ctx.beginPath(); ctx.moveTo(0, -40); ctx.bezierCurveTo(30, -30, 50, 60, 50, 80); ctx.lineTo(-50, 80); ctx.bezierCurveTo(-50, 60, -30, -30, 0, -40); ctx.fill();
+            ctx.strokeStyle = "#B0C4DE"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-15, -40); ctx.lineTo(0, -25); ctx.lineTo(15, -40); ctx.stroke();
+            ctx.fillStyle = "#FAD7BD"; ctx.beginPath(); ctx.arc(0, -55, 30, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(0, -60, 32, Math.PI, Math.PI*2); ctx.lineTo(32, -55); ctx.lineTo(-32, -55); ctx.fill();
+            ctx.beginPath(); ctx.arc(0, -85, 8, 0, Math.PI*2); ctx.fill();
+            let lookX = toad ? (toad.x - x)/500 : (state.mouseX - x)/500;
+            lookX = Math.max(-3, Math.min(3, lookX));
+            
+            if (state.boyEmotion === 'shocked') {
+                ctx.fillStyle = "white";
+                ctx.beginPath(); ctx.arc(-10+lookX, -55, 6, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(10+lookX, -55, 6, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = "black";
+                ctx.beginPath(); ctx.arc(-10+lookX, -55, 2, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(10+lookX, -55, 2, 0, Math.PI*2); ctx.fill();
+                ctx.strokeStyle = "#B97A57"; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.ellipse(0, -40, 6, 10, 0, 0, Math.PI*2); ctx.stroke();
+                ctx.fillStyle = "rgba(0,0,255,0.3)"; ctx.beginPath(); ctx.arc(25, -75, 5, 0, Math.PI*2); ctx.fill();
+            } else {
+                ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(-10+lookX, -55, 3, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(10+lookX, -55, 3, 0, Math.PI*2); ctx.fill();
+                ctx.strokeStyle = "#B97A57"; ctx.lineWidth = 1.5; ctx.beginPath(); 
+                state.isMouseDown ? ctx.arc(0, -45, 4, 0, Math.PI*2) : ctx.arc(0, -45, 4, 0, Math.PI); 
+                ctx.stroke();
+            }
+
+            ctx.strokeStyle = "#4A6FA5"; ctx.lineWidth = 10; ctx.lineCap = "round"; ctx.beginPath();
+            state.isMouseDown ? (ctx.moveTo(-20,-20), ctx.lineTo(-40,-40), ctx.moveTo(20,-20), ctx.lineTo(40,-40)) : (ctx.moveTo(-25,-20), ctx.lineTo(-35,10), ctx.moveTo(25,-20), ctx.lineTo(35,10));
+            if (state.hasStick) {
+                ctx.save();
+                if (state.isMouseDown) { ctx.rotate(-Math.PI/3); ctx.translate(-20, -60); } 
+                else { ctx.rotate(-Math.PI/6); ctx.translate(-10, -50); }
+                ctx.fillStyle = "#8B4513"; ctx.fillRect(0, 0, 10, 80); ctx.restore();
+            }
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // --- Game Loop ---
+        function gameLoop() {
+            if (state.screen !== 'playing') return;
+            state.frameCount++;
+            updateTimer();
+
+            if (state.boyEmotionTimer > 0) {
+                state.boyEmotionTimer--;
+                if (state.boyEmotionTimer <= 0) state.boyEmotion = 'normal';
+            }
+            if (toad && toad.target === 'boy') {
+                state.boyEmotion = 'shocked'; 
+            }
+
+            ctx.clearRect(0, 0, state.width, state.height);
+            ctx.fillStyle = "#e6e5d8"; ctx.fillRect(0, 0, state.width, state.height);
+            ctx.fillStyle = "#8fbc8f"; ctx.beginPath(); ctx.moveTo(0, state.height);
+            for(let i=0; i<state.width; i+=20) {
+                ctx.lineTo(i+10, state.height-40-Math.random()*20);
+                ctx.lineTo(i+20, state.height);
+            }
+            ctx.fill();
+            
+            drawBed(ctx);
+            drawBoy(ctx, config.boyX, config.boyY);
+
+            // Warning Phase Visuals
+            if (state.warningTimer > 0) {
+                // Flash Red
+                if (Math.floor(state.warningTimer / 10) % 2 === 0) {
+                    ctx.fillStyle = "rgba(255, 0, 0, 0.2)";
+                    ctx.fillRect(0, 0, state.width, state.height);
+                }
+                // Play warning sound at intervals (e.g., every 30 frames for 3 beeps)
+                if (state.warningTimer % 30 === 0) {
+                    playSound('warning');
+                }
+            }
+
+            if (state.stick) {
+                if (!state.stick.update()) state.stick = null;
+                else state.stick.draw();
+            }
+
+            if (!mom && state.frameCount % config.spawnRateMom === 0 && Math.random() > 0.5) {
+                mom = new Mom();
+            }
+            if (mom) {
+                if (!mom.update()) mom = null;
+                else mom.draw();
+            }
+
+            if (state.isMouseDown) {
+                particles.push(new Particle(state.mouseX, state.mouseY));
+                if (state.frameCount % 3 === 0) particles.push(new Particle(state.mouseX + (Math.random()-0.5)*20, state.mouseY + (Math.random()-0.5)*20));
+            }
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update(); particles[i].draw();
+                if (particles[i].life <= 0) particles.splice(i, 1);
+            }
+
+            mantises.forEach(m => m.draw());
+            
+            for (let i = mosquitoes.length - 1; i >= 0; i--) {
+                mosquitoes[i].update(); mosquitoes[i].draw();
+                if (mosquitoes[i].transformed) mosquitoes.splice(i, 1);
+            }
+            for (let i = cranes.length - 1; i >= 0; i--) {
+                cranes[i].update(); cranes[i].draw();
+                if (cranes[i].alpha <= 0) cranes.splice(i, 1);
+            }
+            
+            if (toad) {
+                let status = toad.update(); toad.draw();
+                if (status === 'gone') {
+                    toad = null;
+                    if (state.lives <= 0 && state.lives < 2) { 
+                        state.lives = 2; 
+                        initMantises();
+                        updateLives(); 
+                        showFloatingText("新的螳螂來了!", config.mantisAreaX, state.height-100, "green"); 
+                    }
+                    state.toadSpawnCooldown = config.toadRespawnDelay;
+                }
+            } else {
+                // Toad Spawning Logic with Warning Phase
+                if (state.toadSpawnCooldown > 0) {
+                    state.toadSpawnCooldown--;
+                } else if (state.warningTimer === 0 && state.toadLevel < 100) { // Start warning phase
+                     // Check level conditions before warning
+                     if (state.toadLevel === 3 && !state.stickSpawned) {
+                        state.stick = new Stick();
+                        state.stickSpawned = true;
+                     } else if (state.toadLevel === 3 && state.stick) {
+                        // wait for stick
+                     } else {
+                        state.warningTimer = config.warningDuration;
+                     }
+                } else if (state.warningTimer > 0) {
+                    state.warningTimer--;
+                    if (state.warningTimer <= 0) {
+                        // Spawn Toad Now
+                        if (state.toadLevel < 4) {
+                            state.toadLevel++;
+                        } else {
+                            state.toadLevel++; 
+                            state.difficultyMultiplier += 0.05; 
+                        }
+                        toad = new Toad(state.toadLevel);
+                    }
+                }
+            }
+
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                let ft = floatingTexts[i]; ft.y += ft.vy; ft.life--;
+                ctx.fillStyle = ft.color; ctx.font = "bold 24px Arial"; ctx.fillText(ft.text, ft.x, ft.y);
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+
+            for (let i = whipEffects.length - 1; i >= 0; i--) {
+                whipEffects[i].draw();
+                if (!whipEffects[i].update()) whipEffects.splice(i, 1);
+            }
+
+            if (state.frameCount % Math.floor(config.spawnRateMosquito / state.difficultyMultiplier) === 0) mosquitoes.push(new Mosquito());
+            if (state.frameCount % config.spawnRateHole === 0) spawnRandomHole();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- Interaction ---
+        function handleStart(x, y) { 
+            state.isMouseDown = true; 
+            state.mouseX = x; 
+            state.mouseY = y; 
+            if (state.stick && state.stick.checkHit(x, y)) {
+                state.hasStick = true;
+                state.stick = null;
+                showFloatingText("拿到藤條! 攻擊加倍!", x, y, "gold");
+                document.getElementById('weaponDisplay').classList.remove('hidden');
+                playSound('magic');
+            } else {
+                checkToadHit(x, y); 
+            }
+        }
+        function handleMove(x, y) { state.mouseX = x; state.mouseY = y; }
+        function handleEnd() { state.isMouseDown = false; }
+        function checkToadHit(x, y) {
+            if (!toad) return;
+            const size = 90 * toad.scale;
+            if (x > toad.x - size && x < toad.x + size && y > toad.y - size && y < toad.y + size) toad.hit();
+        }
+
+        canvas.addEventListener('mousedown', e => handleStart(e.clientX, e.clientY));
+        canvas.addEventListener('mousemove', e => handleMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', handleEnd);
+        canvas.addEventListener('touchstart', e => { e.preventDefault(); handleStart(e.touches[0].clientX, e.touches[0].clientY); }, {passive: false});
+        canvas.addEventListener('touchmove', e => { e.preventDefault(); handleMove(e.touches[0].clientX, e.touches[0].clientY); }, {passive: false});
+        window.addEventListener('touchend', handleEnd);
+
+        const LEADERBOARD_KEY = 'childhood_game_scores_v1';
+
+        function startGame() {
+            initAudio();
+            document.getElementById('startScreen').classList.add('opacity-0', 'pointer-events-none');
+            document.getElementById('hud').classList.remove('hidden');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            document.getElementById('inputSection').classList.remove('hidden');
+            document.getElementById('leaderboardSection').classList.add('hidden');
+            document.getElementById('weaponDisplay').classList.add('hidden');
+            
+            resize();
+            state.holes = []; createDefaultHoles();
+            initMantises();
+            
+            state.score = 0;
+            state.lives = 2;
+            state.difficultyMultiplier = 1;
+            state.frameCount = 0;
+            state.screen = 'playing';
+            state.timeLeft = 100;
+            state.lastTime = Date.now();
+            state.toadLevel = 0;
+            state.toadSpawnCooldown = 200; 
+            state.warningTimer = 0;
+            state.boyEmotion = 'normal';
+            state.stick = null;
+            state.hasStick = false;
+            state.stickSpawned = false;
+            
+            mosquitoes = []; cranes = []; particles = []; toad = null; mom = null; floatingTexts = []; whipEffects = [];
+            for(let i=0; i<10; i++) mosquitoes.push(new Mosquito());
+            
+            updateLives();
+            document.getElementById('scoreDisplay').innerText = "0";
+            document.getElementById('timeDisplay').innerText = "100";
+            
+            requestAnimationFrame(gameLoop);
+        }
+
+        function gameOver(reason) {
+            state.screen = 'gameover';
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+            document.getElementById('finalScore').innerText = state.score;
+            document.getElementById('endReason').innerText = reason;
+        }
+
+        function saveScore() {
+            const name = document.getElementById('playerName').value.trim() || "無名氏";
+            const newEntry = { name: name, score: state.score };
+            
+            let scores = JSON.parse(localStorage.getItem(LEADERBOARD_KEY) || '[]');
+            scores.push(newEntry);
+            scores.sort((a, b) => b.score - a.score);
+            scores = scores.slice(0, 5); // Keep top 5
+            localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(scores));
+
+            showLeaderboard(scores);
+        }
+
+        function showLeaderboard(scores) {
+            document.getElementById('inputSection').classList.add('hidden');
+            document.getElementById('leaderboardSection').classList.remove('hidden');
+            const tbody = document.getElementById('leaderboardBody');
+            tbody.innerHTML = '';
+            
+            scores.forEach((entry, index) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="font-bold ${index===0 ? 'text-yellow-400' : 'text-gray-300'}">${index + 1}</td>
+                    <td>${entry.name}</td>
+                    <td class="text-right font-mono">${entry.score}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('restartBtn').addEventListener('click', startGame);
+        document.getElementById('submitScoreBtn').addEventListener('click', saveScore);
+
+        resize();
+
+    </script>
+</body>
+</html>
